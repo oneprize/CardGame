@@ -53,13 +53,13 @@ namespace CardGame.UI
 
             foreach (var card in order)
             {
-                var entry = CardButtonFactory.Create(card, new Vector2(560, 54), true, false, null);
+                var entry = CardButtonFactory.Create(card, CardButtonFactory.View.Deck, true, null);
                 var button = entry.GetComponent<Button>();
                 button.interactable = false;
 
                 var text = entry.transform.Find("Label").GetComponent<Text>();
-                text.text = $"{card.displayName} x{counts[card]}   [{card.cost}] {card.GetStatsText()}\n{card.description}";
-                text.alignment = TextAnchor.MiddleLeft;
+                text.text = $"{card.displayName}   ×{counts[card]}      <color=#A1EADA>{card.GetStatsText()}</color>\n" +
+                            $"<color=#B8CBE4>{card.description}</color>";
 
                 entry.transform.SetParent(listContainer, false);
                 _spawned.Add(entry);

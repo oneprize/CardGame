@@ -24,9 +24,9 @@ namespace CardGame.Drawing
         [SerializeField] private Text instructionText;
         [SerializeField] private Text timerText;
 
-        private static readonly Color DefaultInstructionColor = new Color(0.15f, 0.16f, 0.2f, 1f);
-        private static readonly Color SuccessColor = new Color(0.15f, 0.55f, 0.25f, 1f);
-        private static readonly Color FailureColor = new Color(0.75f, 0.2f, 0.2f, 1f);
+        private static readonly Color DefaultInstructionColor = new Color(1f, 0.96f, 0.87f, 1f);
+        private static readonly Color SuccessColor = new Color(0.48f, 1f, 0.68f, 1f);
+        private static readonly Color FailureColor = new Color(1f, 0.54f, 0.49f, 1f);
         private const float ResultFlashSeconds = 0.6f;
 
         public event Action<float> OnTimeRemainingChanged;

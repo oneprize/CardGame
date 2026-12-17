@@ -5,7 +5,6 @@ using CardGame.Cards;
 
 namespace CardGame.UI
 {
-    // Cards have no art yet, so each hand entry is just a plain button built from text.
     public class HandView : MonoBehaviour
     {
         [SerializeField] private RectTransform handContainer;
@@ -18,7 +17,7 @@ namespace CardGame.UI
             foreach (var card in hand)
             {
                 bool affordable = currentEnergy >= card.cost;
-                GameObject entry = CardButtonFactory.Create(card, new Vector2(150, 90), affordable, false, () => onCardClicked(card));
+                GameObject entry = CardButtonFactory.Create(card, CardButtonFactory.View.Hand, affordable, () => onCardClicked(card));
                 entry.transform.SetParent(handContainer, false);
                 _spawned.Add(entry);
             }

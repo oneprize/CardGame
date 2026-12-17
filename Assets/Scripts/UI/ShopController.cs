@@ -105,9 +105,8 @@ namespace CardGame.UI
                 int price = CardPrice(card);
                 bool affordable = !bought && gold >= price;
 
-                GameObject entry = CardButtonFactory.Create(card, new Vector2(150, 190), affordable, false, () => BuyCard(card));
+                GameObject entry = CardButtonFactory.Create(card, CardButtonFactory.View.Shop, affordable, () => BuyCard(card));
                 Text label = entry.transform.Find("Label").GetComponent<Text>();
-                label.fontSize = 14;
                 label.text += bought ? "\n\n[구매완료]" : $"\n\n{price} 골드";
 
                 entry.transform.SetParent(cardButtonContainer, false);

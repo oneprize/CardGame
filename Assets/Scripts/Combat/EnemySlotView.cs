@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
+using CardGame.UI;
 
 namespace CardGame.Combat
 {
@@ -11,6 +12,7 @@ namespace CardGame.Combat
     [RequireComponent(typeof(CombatantHealth))]
     public class EnemySlotView : MonoBehaviour
     {
+        private const float EnfeebleDamageMultiplier = 0.3f;
         private const float HitFlashDuration = 0.15f;
         private const float AttackPunchDuration = 0.15f;
         private const float AttackPunchScale = 1.2f;
@@ -18,9 +20,10 @@ namespace CardGame.Combat
 
         [SerializeField] private Image background;
         [SerializeField] private Button selectButton;
+        [SerializeField] private EnemyIntentView intent;
 
         private static readonly Color NormalColor = Color.white;
-        private static readonly Color SelectedColor = new Color(1f, 0.85f, 0.55f);
+        private static readonly Color SelectedColor = new Color(1f, 0.97f, 0.90f);
 
         public CombatantHealth Health { get; private set; }
         public EnemyData Data { get; private set; }
@@ -51,6 +54,7 @@ namespace CardGame.Combat
         public bool SkipThisTurn { get; set; }
 
         public event Action OnClicked;
+        public event Action<bool> SelectionChanged;
 
         private bool _isSelected;
         private Vector3 _baseScale;
@@ -69,6 +73,7 @@ namespace CardGame.Combat
 
         public void Show(EnemyData data)
         {
+            if (intent) intent.Show(null, 0);
             Data = data;
             Health.Initialize(data.maxHP);
             if (data.portrait != null)
@@ -165,7 +170,7 @@ namespace CardGame.Combat
         }
 
         // Looks at the action this enemy will take on its next own turn without consuming it -
-        // used both to resolve the turn and to preview the intent text.
+        // used both to resolve the turn and to preview the intent icon.
         public EnemyTurnAction PeekNextPatternAction()
         {
             if (Data == null || Data.turnPattern == null || Data.turnPattern.Count == 0)
@@ -194,50 +199,47 @@ namespace CardGame.Combat
             return true;
         }
 
-        public string GetStatusText()
+        // Both the preview and the hit use this value, before the player's block.
+        public int AttackDamage(EnemyTurnAction action)
         {
-            if (Data == null) return string.Empty;
-            string intent;
-            if (Health.IsDead)
+            int raw = action == EnemyTurnAction.AttackCharge ? Health.Block : Data.attackDamage;
+            return HasEnfeeble ? raw - Mathf.FloorToInt(raw * EnfeebleDamageMultiplier) : raw;
+        }
+
+        public void RefreshIntent(EnemySlotView splitter)
+        {
+            if (!intent || !Data || Health.IsDead) return;
+            var action = PeekNextPatternAction();
+            if (SkipThisTurn || (splitter && splitter != this &&
+                (action == EnemyTurnAction.Attack || action == EnemyTurnAction.Split)))
             {
-                intent = "처치됨";
+                intent.Show(null, 0);
+                return;
             }
-            else
-            {
-                switch (PeekNextPatternAction())
-                {
-                    case EnemyTurnAction.ShieldNegate:
-                        intent = "다음 행동: 피해 무효화 준비";
-                        break;
-                    case EnemyTurnAction.Summon:
-                        intent = "다음 행동: 지원군 소환";
-                        break;
-                    case EnemyTurnAction.Defend:
-                        intent = $"다음 행동: 방어 태세 (+{Data.defendAmount})";
-                        break;
-                    case EnemyTurnAction.AttackCharge:
-                        intent = $"다음 공격: 축적된 방어력 {Health.Block}";
-                        break;
-                    case EnemyTurnAction.Split:
-                        intent = "다음 행동: 분열";
-                        break;
-                    default:
-                        intent = $"다음 공격: {Data.attackDamage}";
-                        break;
-                }
-            }
+
+            // A full formation turns a planned split into a normal attack.
+            if (action == EnemyTurnAction.Split && !splitter) action = EnemyTurnAction.Attack;
+            int amount = action == EnemyTurnAction.Defend ? Data.defendAmount :
+                action == EnemyTurnAction.Attack || action == EnemyTurnAction.AttackCharge
+                    ? AttackDamage(action) : 0;
+            intent.Show(action, amount);
+        }
+
+        public string GetEffectsText()
+        {
             string status = "";
             if (HasWeaken) status += $"  [약화 {WeakenTurns}턴]";
             if (HasEnfeeble) status += $"  [무력화 {EnfeebleTurns}턴]";
             if (PoisonStacks > 0) status += $"  [중독 {PoisonStacks}]";
             if (HasCorpseExplosion) status += "  [시체 폭발]";
             if (DamageNegationStacks > 0) status += $"  [무효화 {DamageNegationStacks}]";
-            return $"{Data.displayName}  HP {Health.CurrentHP}/{Health.MaxHP}\n{intent}{status}";
+            return status.Trim();
         }
 
         public void SetSelected(bool selected)
         {
             _isSelected = selected;
+            SelectionChanged?.Invoke(selected);
             background.color = selected ? SelectedColor : NormalColor;
         }
     }

@@ -34,7 +34,7 @@ namespace CardGame.UI
             for (int i = 0; i < count; i++)
             {
                 CardData card = options[i];
-                GameObject entry = CardButtonFactory.Create(card, new Vector2(170, 220), true, false, () => Choose(card));
+                GameObject entry = CardButtonFactory.Create(card, CardButtonFactory.View.Reward, true, () => Choose(card));
                 entry.transform.SetParent(cardButtonContainer, false);
                 _spawned.Add(entry);
             }

@@ -17,7 +17,6 @@ namespace CardGame.Combat
         // side's own turns before expiring.
         private const int StatusEffectDuration = 3;
         private const float WeakenDamageMultiplier = 0.5f;
-        private const float EnfeebleDamageMultiplier = 0.3f;
 
         // Pause between each enemy's individual attack during the enemy turn, so they visibly act
         // one at a time instead of all their damage landing in the same frame.
@@ -42,6 +41,8 @@ namespace CardGame.Combat
         [SerializeField] private Text stageLabelText;
         [SerializeField] private Text monsterInfoText;
         [SerializeField] private Text playerHPText;
+        [SerializeField] private Image lifeFill;
+        [SerializeField] private Image energyFill;
         [SerializeField] private Text buffDebuffText;
         [SerializeField] private Text energyText;
         [SerializeField] private Text deckCountText;
@@ -402,16 +403,7 @@ namespace CardGame.Combat
         // landing in the same frame, so the attack-punch animation and HP drops are each visible.
         private IEnumerator EnemyTurnRoutine()
         {
-            // Pre-scan: if any living enemy's next own action is Split (and there's room for the
-            // resulting clone), the whole group's plain Attack actions are suspended this round -
-            // only the one Split resolves. See ResolveSplit/HasEmptyEnemySlot.
-            bool anySplitPending = false;
-            foreach (var scanSlot in enemySlots)
-            {
-                if (scanSlot.Data == null || scanSlot.Health.IsDead || scanSlot.SkipThisTurn) continue;
-                if (scanSlot.PeekNextPatternAction() == EnemyTurnAction.Split && HasEmptyEnemySlot())
-                    anySplitPending = true;
-            }
+            bool anySplitPending = FindPendingSplit() != null;
             bool splitResolvedThisRound = false;
 
             foreach (var slot in enemySlots)
@@ -455,9 +447,7 @@ namespace CardGame.Combat
                     else
                     {
                         slot.ConsumeNextPatternAction();
-                        int damage = slot.Data.attackDamage;
-                        if (slot.HasEnfeeble)
-                            damage -= Mathf.FloorToInt(damage * EnfeebleDamageMultiplier);
+                        int damage = slot.AttackDamage(EnemyTurnAction.Attack);
 
                         playerHealth.TakeDamage(damage);
                         slot.PlayAttackPunch();
@@ -487,10 +477,8 @@ namespace CardGame.Combat
                         case EnemyTurnAction.AttackCharge:
                             // Deals whatever Block this enemy currently has left (player attacks against
                             // it in the meantime reduce this), then clears that Block to 0.
-                            int chargedDamage = slot.Health.Block;
+                            int chargedDamage = slot.AttackDamage(action);
                             slot.Health.ClearBlock();
-                            if (slot.HasEnfeeble)
-                                chargedDamage -= Mathf.FloorToInt(chargedDamage * EnfeebleDamageMultiplier);
 
                             playerHealth.TakeDamage(chargedDamage);
                             slot.PlayAttackPunch();
@@ -557,6 +545,18 @@ namespace CardGame.Combat
             }
         }
 
+        // A single split suppresses the group's normal attacks. Use the same
+        // pre-scan for the player-facing preview and for the turn itself.
+        private EnemySlotView FindPendingSplit()
+        {
+            if (!HasEmptyEnemySlot()) return null;
+            foreach (var slot in enemySlots)
+                if (slot.Data != null && !slot.Health.IsDead && !slot.SkipThisTurn &&
+                    slot.PeekNextPatternAction() == EnemyTurnAction.Split)
+                    return slot;
+            return null;
+        }
+
         private bool HasEmptyEnemySlot()
         {
             foreach (var slot in enemySlots)
@@ -609,13 +609,17 @@ namespace CardGame.Combat
 
         private void RefreshEnemyUI()
         {
+            var splitter = FindPendingSplit();
             for (int i = 0; i < enemySlots.Length; i++)
+            {
                 enemySlots[i].SetSelected(i == _selectedEnemyIndex);
+                enemySlots[i].RefreshIntent(splitter);
+            }
 
             if (monsterInfoText != null)
             {
                 monsterInfoText.text = _selectedEnemyIndex >= 0
-                    ? enemySlots[_selectedEnemyIndex].GetStatusText()
+                    ? enemySlots[_selectedEnemyIndex].GetEffectsText()
                     : string.Empty;
             }
         }
@@ -624,6 +628,7 @@ namespace CardGame.Combat
         // so damage and status changes are visible one at a time rather than only at turn's end.
         private void RefreshPlayerStatusUI()
         {
+            if (lifeFill) lifeFill.fillAmount = (float)playerHealth.CurrentHP / Mathf.Max(1, playerHealth.MaxHP);
             playerHPText.text = $"HP {playerHealth.CurrentHP}/{playerHealth.MaxHP} (방어 {playerHealth.Block})";
 
             if (buffDebuffText != null)
@@ -640,6 +645,7 @@ namespace CardGame.Combat
         {
             RefreshPlayerStatusUI();
             RefreshEnemyUI();
+            if (energyFill) energyFill.fillAmount = (float)_currentEnergy / Mathf.Max(1, startingEnergy);
             energyText.text = $"에너지 {_currentEnergy}/{startingEnergy}";
             if (deckCountText != null)
                 deckCountText.text = $"덱 {_deck.DrawPile.Count} | 버림 {_deck.DiscardPile.Count}";
