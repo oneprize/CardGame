@@ -11,7 +11,7 @@ namespace CardGame.UI
         public class EnemyBar
         {
             public EnemySlotView slot;
-            public RectTransform remaining;
+            public Image remaining;
             public Image track;
             public Text caption;
             public GameObject marker;
@@ -20,21 +20,15 @@ namespace CardGame.UI
             public void Bind()
             {
                 var health = slot.GetComponent<CombatantHealth>();
-                float fullWidth = remaining.rect.width;
                 Color normal = track.color;
                 health.OnChanged += () =>
                 {
-                    float fraction = (float)health.CurrentHP / Mathf.Max(1, health.MaxHP);
-                    remaining.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, fullWidth * fraction);
+                    remaining.fillAmount = (float)health.CurrentHP / Mathf.Max(1, health.MaxHP);
+                    caption.text = $"{health.CurrentHP}/{health.MaxHP}";
                 };
                 slot.SelectionChanged += selected =>
                 {
                     marker.SetActive(selected);
-                    if (slot.Data != null && caption)
-                    {
-                        caption.text = $"{slot.Data.displayName}   {health.CurrentHP}/{health.MaxHP}";
-                        caption.color = selected ? selectedColor : Color.white;
-                    }
                     track.color = selected ? selectedColor : normal;
                 };
                 marker.SetActive(false);

@@ -23,6 +23,7 @@ namespace CardGame.Drawing
         private bool _isDrawing;
 
         public bool IsDrawing => _isDrawing;
+        public Vector2 StrokePosition { get; private set; }
 
         public void SetInputEnabled(bool value)
         {
@@ -62,6 +63,7 @@ namespace CardGame.Drawing
             if (!ScreenToLocal(screenPos, out Vector2 local)) return;
 
             _isDrawing = true;
+            StrokePosition = local;
             _points.Clear();
             _points.Add(local);
             lineRenderer.SetPoints(_points);
@@ -71,6 +73,8 @@ namespace CardGame.Drawing
         private void ContinueDraw(Vector2 screenPos)
         {
             if (!ScreenToLocal(screenPos, out Vector2 local)) return;
+            // Track motion even between the more widely spaced points used for shape scoring.
+            StrokePosition = local;
             if (Vector2.Distance(local, _points[_points.Count - 1]) < minPointDistance) return;
 
             _points.Add(local);

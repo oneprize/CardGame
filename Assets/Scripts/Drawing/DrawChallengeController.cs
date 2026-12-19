@@ -2,7 +2,6 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace CardGame.Drawing
 {
@@ -19,15 +18,9 @@ namespace CardGame.Drawing
         [SerializeField] private GuideShapeViewUI guideView;
         [SerializeField] private DrawInputCaptureUI inputCapture;
 
-        [Header("Popup")]
-        [SerializeField] private GameObject popupRoot;
-        [SerializeField] private Text instructionText;
-        [SerializeField] private Text timerText;
+        [SerializeField] private DrawChallengePopup popup;
 
-        private static readonly Color DefaultInstructionColor = new Color(1f, 0.96f, 0.87f, 1f);
-        private static readonly Color SuccessColor = new Color(0.48f, 1f, 0.68f, 1f);
-        private static readonly Color FailureColor = new Color(1f, 0.54f, 0.49f, 1f);
-        private const float ResultFlashSeconds = 0.6f;
+        private Coroutine _closing;
 
         public event Action<float> OnTimeRemainingChanged;
 
@@ -50,20 +43,19 @@ namespace CardGame.Drawing
 
         public void BeginChallenge(GuideShapeType shape, float timeLimit, float successThreshold, Action<bool, float> onComplete, string cardLabel = null)
         {
+            if (_closing != null)
+            {
+                StopCoroutine(_closing);
+                _closing = null;
+            }
             _onComplete = onComplete;
             _successThreshold = successThreshold;
 
-            if (popupRoot != null) popupRoot.SetActive(true);
+            popup.Show(cardLabel, timeLimit);
 
             guideView.ShowShape(shape);
             inputCapture.ClearVisual();
             inputCapture.SetInputEnabled(true);
-
-            if (instructionText != null)
-            {
-                instructionText.text = string.IsNullOrEmpty(cardLabel) ? "가이드를 따라 그리세요" : $"{cardLabel} - 가이드를 따라 그리세요";
-                instructionText.color = DefaultInstructionColor;
-            }
 
             _timeRemaining = timeLimit;
             _active = true;
@@ -76,8 +68,7 @@ namespace CardGame.Drawing
             _timeRemaining -= Time.deltaTime;
             float remaining = Mathf.Max(_timeRemaining, 0f);
             OnTimeRemainingChanged?.Invoke(remaining);
-            if (timerText != null)
-                timerText.text = $"{remaining:0.0}s";
+            popup.SetTime(remaining);
 
             if (_timeRemaining <= 0f)
                 Finish(false, 0f);
@@ -90,31 +81,29 @@ namespace CardGame.Drawing
             Finish(score >= _successThreshold, score);
         }
 
-        // Flashes a clear 성공/실패 result inside the popup itself for a beat before closing,
-        // instead of just relying on the battle log line at the bottom of the screen.
         private void Finish(bool success, float score)
         {
             _active = false;
             inputCapture.SetInputEnabled(false);
             guideView.Hide();
 
-            if (instructionText != null)
-            {
-                instructionText.text = success ? $"성공! (싱크율 {score:0.0}%)" : "실패...";
-                instructionText.color = success ? SuccessColor : FailureColor;
-            }
-            if (timerText != null)
-                timerText.text = string.Empty;
-
-            var callback = _onComplete;
-            _onComplete = null;
-            StartCoroutine(ClosePopupAfterDelay(success, score, callback));
+            popup.ShowResult(success, score);
+            _closing = StartCoroutine(CloseAfterResult(success, score));
         }
 
-        private IEnumerator ClosePopupAfterDelay(bool success, float score, Action<bool, float> callback)
+        private IEnumerator CloseAfterResult(bool success, float score)
         {
-            yield return new WaitForSeconds(ResultFlashSeconds);
-            if (popupRoot != null) popupRoot.SetActive(false);
+            float duration = popup.Duration;
+            for (float elapsed = 0f; elapsed < duration; elapsed += Time.deltaTime)
+            {
+                popup.SampleResult(elapsed / duration);
+                yield return null;
+            }
+
+            popup.gameObject.SetActive(false);
+            _closing = null;
+            var callback = _onComplete;
+            _onComplete = null;
             callback?.Invoke(success, score);
         }
     }

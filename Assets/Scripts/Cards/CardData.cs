@@ -25,7 +25,8 @@ namespace CardGame.Cards
         DefendAndAttack, // gain effectValue Block and deal effectValue damage to the selected target
         DefendAndEnfeeble, // gain effectValue Block and apply Enfeeble to the selected target
         DefendPerEnemy, // gain effectValue Block for each currently-alive enemy
-        Lifesteal       // for the rest of this turn, heal effectValue% of any damage your attacks deal
+        Lifesteal,      // for the rest of this turn, heal effectValue% of any damage your attacks deal
+        GainEnergy
     }
 
     [CreateAssetMenu(menuName = "CardGame/Card", fileName = "NewCard")]
@@ -37,6 +38,8 @@ namespace CardGame.Cards
         public int cost = 1;
         public CardType cardType;
         public int effectValue;
+        [Tooltip("비워 두면 카드 종류에 맞는 기본 그림을 사용합니다.")]
+        public Sprite icon;
 
         // Attack-only: number of separate hits (each dealing effectValue) and whether it skips Block.
         // Also reused by PoisonBounce for its "N times" count.
@@ -90,15 +93,17 @@ namespace CardGame.Cards
                 case CardType.BlockMultiply:
                     return "방어 2배";
                 case CardType.DefendAndWeaken:
-                    return $"방어 {effectValue} + 약화 부여";
+                    return $"방어 {effectValue} + 약화";
                 case CardType.DefendAndAttack:
                     return $"방어 {effectValue} + 공격 {effectValue}";
                 case CardType.DefendAndEnfeeble:
-                    return $"방어 {effectValue} + 무력화 부여";
+                    return $"방어 {effectValue} + 무력화";
                 case CardType.DefendPerEnemy:
                     return $"적 1당 방어 {effectValue}";
                 case CardType.Lifesteal:
                     return $"이번 턴 피해의 {effectValue}% 흡혈";
+                case CardType.GainEnergy:
+                    return $"에너지 +{effectValue}";
                 default:
                     return cardType.ToString();
             }

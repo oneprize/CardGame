@@ -58,7 +58,10 @@ namespace CardGame.UI
                 button.interactable = false;
 
                 var text = entry.transform.Find("Label").GetComponent<Text>();
-                text.text = $"{card.displayName}   ×{counts[card]}      <color=#A1EADA>{card.GetStatsText()}</color>\n" +
+                // A name like 가시 방패 doesn't imply the card grants 가시.
+                var prefix = $"{card.displayName}   ×{counts[card]}      ";
+                text.GetComponentInChildren<CardEffectLinks>(true).FirstEffectIndex = prefix.Length;
+                text.text = $"{prefix}<color=#A1EADA>{card.GetStatsText()}</color>\n" +
                             $"<color=#B8CBE4>{card.description}</color>";
 
                 entry.transform.SetParent(listContainer, false);

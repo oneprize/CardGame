@@ -50,8 +50,11 @@ namespace CardGame.UI
             {
                 string family = Family(card.cardType);
                 foreach (Transform child in root.transform)
-                    if (child.TryGetComponent<Image>(out _))
+                    if (child.TryGetComponent<Image>(out var image))
+                    {
                         child.gameObject.SetActive(child.name == family);
+                        if (card.icon && child.name == family) image.sprite = card.icon;
+                    }
                 root.transform.Find("Cost").GetComponent<Text>().text = $"에너지 {card.cost}";
             }
             else
@@ -59,7 +62,9 @@ namespace CardGame.UI
                 root.transform.Find("Name").GetComponent<Text>().text = card.displayName;
                 root.transform.Find("Cost gem/Energy").GetComponent<Text>().text = card.cost.ToString();
                 root.transform.Find("Label").GetComponent<Text>().text = card.GetStatsText();
-                root.GetComponent<CardPortrait>().SetCard(card.cost, interactable);
+                var portrait = root.GetComponent<CardPortrait>();
+                portrait.SetCard(card.cost, interactable);
+                if (card.icon) portrait.illustration.sprite = card.icon;
                 if (!interactable)
                 {
                     var group = root.AddComponent<CanvasGroup>();

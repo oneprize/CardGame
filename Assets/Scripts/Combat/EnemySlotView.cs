@@ -6,9 +6,7 @@ using CardGame.UI;
 
 namespace CardGame.Combat
 {
-    // One enemy "seat" in combat - up to 3 active at once. Owns its own CombatantHealth. The slot's
-    // own Image is the monster artwork; there's no stat text baked onto it anymore - clicking the
-    // slot tells CombatController to target it and show its stats in the shared status readout.
+    // Animate the portrait independently so the health bar and intent stay clear of the hand.
     [RequireComponent(typeof(CombatantHealth))]
     public class EnemySlotView : MonoBehaviour
     {
@@ -68,7 +66,7 @@ namespace CardGame.Combat
             // Source art comes in whatever aspect ratio the artist drew it at; scale to fit the
             // slot instead of stretching to fill it.
             background.preserveAspect = true;
-            _baseScale = transform.localScale;
+            _baseScale = background.rectTransform.localScale;
         }
 
         public void Show(EnemyData data)
@@ -81,7 +79,7 @@ namespace CardGame.Combat
 
             if (_flashCoroutine != null) { StopCoroutine(_flashCoroutine); _flashCoroutine = null; }
             if (_punchCoroutine != null) { StopCoroutine(_punchCoroutine); _punchCoroutine = null; }
-            transform.localScale = _baseScale;
+            background.rectTransform.localScale = _baseScale;
             _isSelected = false;
             background.color = NormalColor;
 
@@ -127,9 +125,9 @@ namespace CardGame.Combat
 
         private IEnumerator AttackPunchRoutine()
         {
-            transform.localScale = _baseScale * AttackPunchScale;
+            background.rectTransform.localScale = _baseScale * AttackPunchScale;
             yield return new WaitForSeconds(AttackPunchDuration);
-            transform.localScale = _baseScale;
+            background.rectTransform.localScale = _baseScale;
             _punchCoroutine = null;
         }
 

@@ -36,7 +36,11 @@ namespace CardGame.Combat
         [Header("Drawing Challenge")]
         [SerializeField] private DrawChallengeController drawChallenge;
 
+        [Header("Combat Audio")]
+        [SerializeField] private CombatSounds combatSounds;
+
         [Header("UI")]
+        [SerializeField] private PlayerHitFeedback playerHit;
         [SerializeField] private HandView handView;
         [SerializeField] private Text stageLabelText;
         [SerializeField] private Text monsterInfoText;
@@ -150,7 +154,7 @@ namespace CardGame.Combat
             }
 
             _deck.DrawCards(handSize);
-            Log("당신의 턴 시작");
+            Log(string.Empty);
             RefreshUI();
         }
 
@@ -219,16 +223,22 @@ namespace CardGame.Combat
                         EnemySlotView target = enemySlots[_selectedEnemyIndex];
                         int hits = Mathf.Max(1, card.hitCount);
                         for (int i = 0; i < hits && !target.Health.IsDead; i++)
-                            DealDamage(target, card);
+                            Strike(target, card, i);
                     }
                     break;
                 case CardType.AttackAll:
+                {
+                    int totalDamage = 0;
+                    bool attacked = false;
                     foreach (EnemySlotView slot in enemySlots)
                     {
-                        if (slot.Data != null && !slot.Health.IsDead)
-                            DealDamage(slot, card);
+                        if (slot.Data == null || slot.Health.IsDead) continue;
+                        attacked = true;
+                        totalDamage += DealDamage(slot, card);
                     }
+                    if (attacked) combatSounds?.PlayerAttack(card, totalDamage);
                     break;
+                }
                 case CardType.Defense:
                     playerHealth.AddBlock(card.effectValue);
                     break;
@@ -246,6 +256,9 @@ namespace CardGame.Combat
                     break;
                 case CardType.Draw:
                     _deck.DrawCards(card.effectValue);
+                    break;
+                case CardType.GainEnergy:
+                    _currentEnergy += card.effectValue;
                     break;
                 case CardType.Poison:
                     if (_selectedEnemyIndex >= 0)
@@ -290,7 +303,7 @@ namespace CardGame.Combat
                 case CardType.DefendAndAttack:
                     playerHealth.AddBlock(card.effectValue);
                     if (_selectedEnemyIndex >= 0)
-                        DealDamage(enemySlots[_selectedEnemyIndex], card);
+                        Strike(enemySlots[_selectedEnemyIndex], card, 0);
                     break;
                 case CardType.DefendAndEnfeeble:
                     playerHealth.AddBlock(card.effectValue);
@@ -306,9 +319,15 @@ namespace CardGame.Combat
             }
         }
 
+        private void Strike(EnemySlotView target, CardData card, int hitIndex)
+        {
+            int hpLost = DealDamage(target, card);
+            combatSounds?.PlayerAttack(card, hpLost, hitIndex);
+        }
+
         // Applies one hit of `card` to `target`: Strength adds flat bonus damage, Weaken multiplies
         // the total (rounded down), and ignoresBlock skips the target's Block absorption.
-        private void DealDamage(EnemySlotView target, CardData card)
+        private int DealDamage(EnemySlotView target, CardData card)
         {
             int damage = card.effectValue + _playerStrength;
             if (target.HasWeaken)
@@ -321,6 +340,7 @@ namespace CardGame.Combat
                 int healed = Mathf.FloorToInt(actualDamage * _playerLifestealPercent / 100f);
                 if (healed > 0) playerHealth.Heal(healed);
             }
+            return actualDamage;
         }
 
         // Applies a random-target Poison hit `card.hitCount` times (Bouncing Flask); each hit can
@@ -376,6 +396,7 @@ namespace CardGame.Combat
         // chain if one of those also has Corpse Explosion and dies from the blast.
         private void TriggerCorpseExplosion(EnemySlotView deadEnemy)
         {
+            combatSounds?.Explosion();
             int explosionDamage = deadEnemy.Health.MaxHP;
             foreach (EnemySlotView slot in enemySlots)
             {
@@ -399,6 +420,24 @@ namespace CardGame.Combat
             StartCoroutine(EnemyTurnRoutine());
         }
 
+        private void ResolveEnemyAttack(EnemySlotView slot, int damage, bool charged)
+        {
+            int hpBefore = playerHealth.CurrentHP;
+            playerHealth.TakeDamage(damage);
+            slot.PlayAttackPunch();
+            if (playerHealth.CurrentHP < hpBefore && playerHit)
+                playerHit.Play();
+            if (damage > 0)
+                combatSounds?.EnemyAttack(playerHealth.CurrentHP == hpBefore, charged);
+
+            Log(charged
+                ? $"{slot.Data.displayName}이(가) 축적된 힘으로 {damage} 데미지를 입혔습니다!"
+                : $"{slot.Data.displayName}이(가) {damage} 데미지를 입혔습니다");
+
+            if (_playerThorns > 0 && DamageEnemy(slot, _playerThorns, false) > 0)
+                combatSounds?.ThornsHit();
+        }
+
         // Enemies act one at a time (with a short pause between each) instead of all their damage
         // landing in the same frame, so the attack-punch animation and HP drops are each visible.
         private IEnumerator EnemyTurnRoutine()
@@ -418,7 +457,8 @@ namespace CardGame.Combat
 
                 if (slot.PoisonStacks > 0)
                 {
-                    DamageEnemy(slot, slot.PoisonStacks, true);
+                    if (DamageEnemy(slot, slot.PoisonStacks, true) > 0)
+                        combatSounds?.PoisonHit();
                     slot.TickPoison();
                     if (slot.Health.IsDead) continue;
                 }
@@ -449,12 +489,7 @@ namespace CardGame.Combat
                         slot.ConsumeNextPatternAction();
                         int damage = slot.AttackDamage(EnemyTurnAction.Attack);
 
-                        playerHealth.TakeDamage(damage);
-                        slot.PlayAttackPunch();
-                        Log($"{slot.Data.displayName}이(가) {damage} 데미지를 입혔습니다");
-
-                        if (_playerThorns > 0)
-                            DamageEnemy(slot, _playerThorns, false);
+                        ResolveEnemyAttack(slot, damage, charged: false);
                     }
                 }
                 else
@@ -480,12 +515,7 @@ namespace CardGame.Combat
                             int chargedDamage = slot.AttackDamage(action);
                             slot.Health.ClearBlock();
 
-                            playerHealth.TakeDamage(chargedDamage);
-                            slot.PlayAttackPunch();
-                            Log($"{slot.Data.displayName}이(가) 축적된 힘으로 {chargedDamage} 데미지를 입혔습니다!");
-
-                            if (_playerThorns > 0)
-                                DamageEnemy(slot, _playerThorns, false);
+                            ResolveEnemyAttack(slot, chargedDamage, charged: true);
                             break;
                     }
                 }
@@ -629,7 +659,7 @@ namespace CardGame.Combat
         private void RefreshPlayerStatusUI()
         {
             if (lifeFill) lifeFill.fillAmount = (float)playerHealth.CurrentHP / Mathf.Max(1, playerHealth.MaxHP);
-            playerHPText.text = $"HP {playerHealth.CurrentHP}/{playerHealth.MaxHP} (방어 {playerHealth.Block})";
+            playerHPText.text = $"{playerHealth.CurrentHP}/{playerHealth.MaxHP}";
 
             if (buffDebuffText != null)
             {
@@ -646,7 +676,7 @@ namespace CardGame.Combat
             RefreshPlayerStatusUI();
             RefreshEnemyUI();
             if (energyFill) energyFill.fillAmount = (float)_currentEnergy / Mathf.Max(1, startingEnergy);
-            energyText.text = $"에너지 {_currentEnergy}/{startingEnergy}";
+            energyText.text = $"{_currentEnergy}/{startingEnergy}";
             if (deckCountText != null)
                 deckCountText.text = $"덱 {_deck.DrawPile.Count} | 버림 {_deck.DiscardPile.Count}";
             handView.Render(_deck.Hand, _currentEnergy, OnCardClicked);
